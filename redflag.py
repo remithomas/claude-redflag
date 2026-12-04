@@ -18,6 +18,8 @@ Subcommands:
   doctor               diagnostics
   rules                list active rules
   regex                combined pattern (kitty markers, iTerm2 triggers…)
+  update [--check]     pull the latest version and reinstall the hooks
+                       (--check: only tell whether a newer version exists)
   hook                 (internal) called by Claude Code, JSON on stdin
   pty -- claude …      (internal) started by the zsh `claude` function
 
@@ -38,7 +40,8 @@ import sys
 import time
 import unicodedata
 
-VERSION = "0.3.0"
+VERSION = "0.4.0"
+REPO_URL = "https://github.com/remithomas/claude-redflag.git"
 HERE = os.path.dirname(os.path.abspath(__file__))
 CRIT, WARN = 2, 1
 SEV_NAME = {CRIT: "critical", WARN: "warning"}
@@ -1735,9 +1738,129 @@ def regex_main(args):
     return 0
 
 
+# ── updates ──────────────────────────────────────────────────────────────────
+# The zsh `claude` function runs `update --check --quiet` in the background at
+# most once a day; it only writes the latest released version to the cache
+# file, and the zsh function prints a one-line notice when it is newer than the
+# local VERSION. Nothing is ever pulled without `redflag update`.
+_VERSION_RX = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
+
+
+def version_tuple(v):
+    m = _VERSION_RX.match((v or "").strip())
+    return tuple(int(x) for x in m.groups()) if m else None
+
+
+def latest_version(ls_remote_output):
+    """Highest vX.Y.Z tag in `git ls-remote --tags` output, without the "v"."""
+    best = None
+    for line in ls_remote_output.splitlines():
+        ref = line.split("\t")[-1].strip()
+        if not ref.startswith("refs/tags/") or ref.endswith("^{}"):
+            continue
+        t = version_tuple(ref[len("refs/tags/"):])
+        if t and (best is None or t > best):
+            best = t
+    return "%d.%d.%d" % best if best else None
+
+
+def update_cache_path():
+    return os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"),
+                        "claude-redflag", "latest")
+
+
+def _git(*args, **kw):
+    import subprocess
+    env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
+    return subprocess.run(("git",) + args, env=env, timeout=kw.pop("timeout", 20),
+                          universal_newlines=True, **kw)
+
+
+def _is_git_checkout():
+    try:
+        r = _git("-C", HERE, "rev-parse", "--show-toplevel", stdout=-1, stderr=-3)
+    except Exception:
+        return False
+    return r.returncode == 0 and os.path.realpath(r.stdout.strip()) == os.path.realpath(HERE)
+
+
+def fetch_latest_version():
+    url = REPO_URL
+    if _is_git_checkout():
+        r = _git("-C", HERE, "remote", "get-url", "origin", stdout=-1, stderr=-3)
+        if r.returncode == 0 and r.stdout.strip():
+            url = r.stdout.strip()
+    r = _git("ls-remote", "--tags", "--refs", url, stdout=-1, stderr=-3, timeout=15)
+    return latest_version(r.stdout) if r.returncode == 0 else None
+
+
+def update_check_main(quiet=False):
+    try:
+        latest = fetch_latest_version()
+    except Exception:
+        latest = None
+    path = update_cache_path()
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        if latest:
+            with open(path + ".tmp", "w") as f:
+                f.write(latest + "\n")
+            os.replace(path + ".tmp", path)
+        else:  # offline or no release: keep the last answer, retry tomorrow
+            with open(path, "a"):
+                os.utime(path, None)
+    except OSError:
+        pass
+    if quiet:
+        return 0
+    if not latest:
+        print("Could not read the released versions (offline, or no release yet).")
+        return 1
+    if version_tuple(latest) > version_tuple(VERSION):
+        print("claude-redflag %s is available (installed: %s) — run `redflag update`" % (latest, VERSION))
+    else:
+        print("claude-redflag %s is up to date" % VERSION)
+    return 0
+
+
+def update_main(args):
+    if "--check" in args:
+        return update_check_main(quiet="--quiet" in args)
+    if not _is_git_checkout():
+        print("✖ %s is not a git clone: reinstall with\n  git clone %s" % (HERE, REPO_URL))
+        return 1
+    old = _git("-C", HERE, "rev-parse", "HEAD", stdout=-1).stdout.strip()
+    if _git("-C", HERE, "pull", "--ff-only", timeout=120).returncode != 0:
+        print("✖ git pull failed — nothing changed in your hooks")
+        return 1
+    new = _git("-C", HERE, "rev-parse", "HEAD", stdout=-1).stdout.strip()
+    if new == old:
+        print("claude-redflag %s is up to date" % VERSION)
+        return 0
+    with open(os.path.abspath(__file__), encoding="utf-8") as f:
+        m = re.search(r'^VERSION = "([^"]+)"', f.read(), re.M)
+    print("\nclaude-redflag %s → %s" % (VERSION, m.group(1) if m else "?"), flush=True)
+    _git("-C", HERE, "--no-pager", "log", "--oneline", "%s..%s" % (old, new))
+    changed = _git("-C", HERE, "diff", "--name-only", old, new, stdout=-1).stdout.split()
+    import subprocess
+    sys.stdout.flush()
+    status = subprocess.call([sys.executable, os.path.abspath(__file__), "install"])  # the new installer
+    if "claude-redflag.plugin.zsh" in changed:
+        print("  The zsh plugin changed: run `exec zsh`.")
+    print("  Restart running Claude Code sessions to use the new overlay.")
+    return status
+
+
 def doctor_main():
     ok = True
-    print("claude-redflag %s" % VERSION)
+    latest = None
+    try:
+        with open(update_cache_path()) as f:
+            latest = f.read().strip() or None
+    except OSError:
+        pass
+    newer = latest and (version_tuple(latest) or ()) > version_tuple(VERSION)
+    print("claude-redflag %s%s" % (VERSION, " — %s available, run `redflag update`" % latest if newer else ""))
     print("• Python      : %s (%s)" % (sys.version.split()[0], sys.executable))
     if sys.version_info < (3, 9):
         print("  ✖ Python 3.9+ required")
@@ -1795,6 +1918,8 @@ def main(argv):
         return regex_main(rest)
     if cmd == "doctor":
         return doctor_main()
+    if cmd == "update":
+        return update_main(rest)
     if cmd in ("version", "--version"):
         print(VERSION)
         return 0

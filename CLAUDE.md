@@ -55,6 +55,16 @@ The e2e bench needs `claude` on `PATH`. It creates a throwaway `HOME`/`CLAUDE_CO
 - `load_rules()` caches its result in the module globals `_RULES_CACHE`/`_DISABLED`. A test that changes the rules must reset both (see `test_user_rules_file`).
 - To add a rule, put a test case in the `test_rules` parametrize list in `tests/test_redflag.py`. Include negative cases (`N`) for look-alikes that must not trigger.
 
+### Updates
+
+- `redflag update` runs `git pull --ff-only` in the clone. It then re-runs `install` through a **new** Python process, so the updated installer is the one that writes the hooks.
+- `redflag update --check` runs `git ls-remote --tags` on the clone's `origin`, or on `REPO_URL` if the folder isn't a git clone. It writes the highest `vX.Y.Z` tag to `~/.cache/claude-redflag/latest`.
+- The zsh function `_redflag_update_notice` runs before each interactive `claude`:
+  - if that cache is more than 24 h old, it starts the check in the background;
+  - it prints a notice when the cached version is newer than the `VERSION = "…"` line it reads from `redflag.py`, compared with `is-at-least`.
+- So `VERSION` must stay on its own line, in exactly that form. Nothing auto-updates: the user runs `redflag update`.
+- The hook never checks for updates, because it runs on every tool call.
+
 ### Installer
 
 `install_main` edits `settings.json` under `$CLAUDE_CONFIG_DIR` (or `~/.claude`) and writes a timestamped backup first. Every hook command it adds ends with the marker comment `# claude-redflag` (`MARK`). `strip_ours` uses that marker to find and remove only its own hooks, so install is idempotent and uninstall is surgical. `PRE_MATCHER` sets which tools the `PreToolUse` hook covers.
@@ -64,3 +74,13 @@ The e2e bench needs `claude` on `PATH`. It creates a throwaway `HOME`/`CLAUDE_CO
 - **Subcommands:** the help text comes from the module docstring (`USAGE = __doc__.split("Subcommands:")…`). A new subcommand needs three updates: the docstring, `main()`, and the `_redflag` completion in `claude-redflag.plugin.zsh`.
 - **`REDFLAG_*` settings:** each one is documented in three places: the header comment of `claude-redflag.plugin.zsh`, the README "Settings" table, and the defaults passed to `_env_level(...)` in `redflag.py`.
 - **Version:** stored in `VERSION` in `redflag.py`.
+
+## Releasing
+
+Update notices are driven by git tags, so every release needs a tag that matches `VERSION`:
+
+```zsh
+# on master, after bumping VERSION = "X.Y.Z" in redflag.py and committing
+git tag vX.Y.Z && git push origin master vX.Y.Z
+gh release create vX.Y.Z --generate-notes
+```

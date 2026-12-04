@@ -8,7 +8,7 @@ venv/
 # macOS
 .DS_Store
 
-# Release archive (the README installs from claude-redflag.zip)
+# Release archives
 *.zip
 
 # Personal Claude Code settings

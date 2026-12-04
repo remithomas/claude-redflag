@@ -41,7 +41,7 @@ zsh launches Claude Code but sees nothing of what Claude Code draws: it's a full
 ## Install
 
 ```zsh
-mkdir -p ~/.zsh && unzip -o ~/Downloads/claude-redflag.zip -d ~/.zsh
+git clone https://github.com/remithomas/claude-redflag.git ~/.zsh/claude-redflag
 echo 'source ~/.zsh/claude-redflag/claude-redflag.plugin.zsh' >> ~/.zshrc
 exec zsh
 redflag install      # adds the hooks to ~/.claude/settings.json (backup made)
@@ -51,9 +51,32 @@ redflag check        # demo on a few commands
 
 Requirements: Claude Code and Python 3.9+ (the macOS Command Line Tools one is fine — `xcode-select --install` if missing). No dependencies.
 
-Oh-my-zsh: copy the folder to `$ZSH_CUSTOM/plugins/claude-redflag` and add `claude-redflag` to `plugins=(…)`.
+Oh-my-zsh: clone into the custom plugins folder, then add `claude-redflag` to `plugins=(…)` in `~/.zshrc` instead of the `source` line:
 
-Updating: unzip over the old copy, then run `redflag install` again.
+```zsh
+git clone https://github.com/remithomas/claude-redflag.git "${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}/plugins/claude-redflag"
+```
+
+Plugin managers: `remithomas/claude-redflag` (antidote, zinit `light`, sheldon `--github`).
+
+Whichever way you install it, run `redflag install` once afterwards.
+
+## Updating
+
+```zsh
+redflag update           # git pull + reinstall the hooks, shows what changed
+redflag update --check   # only tell whether a newer version exists
+```
+
+You don't have to watch the repository: once a day, in the background, the `claude` function looks up the latest release tag (`git ls-remote`, nothing is downloaded or installed). When a newer version exists, it prints one line before Claude Code starts:
+
+```
+claude-redflag 0.5.0 is available (installed: 0.4.0) — run `redflag update`
+```
+
+`redflag doctor` shows it too. Nothing is ever updated without you running `redflag update`. To turn the check off: `export REDFLAG_UPDATE_CHECK=0`. To get notified by GitHub instead, use **Watch → Custom → Releases** on [the repository](https://github.com/remithomas/claude-redflag).
+
+With a plugin manager, its own update command works too; run `redflag install` afterwards.
 
 ## Settings
 
@@ -67,6 +90,7 @@ Export in `~/.zshrc` (before the `source` line):
 | `REDFLAG_TINT` | `critical` | `all`: also tint for 🟠 · `off` |
 | `REDFLAG_NOTIFY` | `critical` | `all` · `off` |
 | `REDFLAG_PTY` | `1` | `0`: no overlay (hooks only) |
+| `REDFLAG_UPDATE_CHECK` | `1` | `0`: never look for a new version |
 
 To skip the overlay once: `command claude`.
 

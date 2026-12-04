@@ -347,3 +347,22 @@ def test_backticks_in_quoted_heredoc_not_painted():
 ])
 def test_gh_rules(cmd, expected):
     assert sev(cmd) == expected
+
+
+def test_latest_version_from_ls_remote():
+    out = ("a\trefs/tags/v0.3.0\nb\trefs/tags/v0.10.1\nc\trefs/tags/v0.9.9\n"
+           "d\trefs/tags/v1.0.0-rc1\ne\trefs/tags/v0.10.1^{}\nf\trefs/heads/master\n")
+    assert rf.latest_version(out) == "0.10.1"
+    assert rf.latest_version("") is None
+    assert rf.version_tuple("v0.10.0") > rf.version_tuple("0.9.9")
+
+
+def test_update_check_writes_cache(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    monkeypatch.setattr(rf, "fetch_latest_version", lambda: "99.0.0")
+    assert rf.update_main(["--check"]) == 0
+    assert (tmp_path / "claude-redflag" / "latest").read_text().strip() == "99.0.0"
+    assert "99.0.0 is available" in capsys.readouterr().out
+    monkeypatch.setattr(rf, "fetch_latest_version", lambda: None)  # offline: keep last answer
+    assert rf.update_main(["--check", "--quiet"]) == 0
+    assert (tmp_path / "claude-redflag" / "latest").read_text().strip() == "99.0.0"
