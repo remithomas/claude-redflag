@@ -19,9 +19,13 @@ jobs:
           # The target interpreter: the python3 that ships with the macOS Command Line Tools (3.9).
           - name: macOS · system python3
             os: macos-latest
+            py: /usr/bin/python3  # the PATH python3 on the runner is Homebrew's
           - name: Linux · latest Python
             os: ubuntu-latest
             python: "3.x"
+            py: python3
+    env:
+      PY: ${{ matrix.py }}
     steps:
       - uses: actions/checkout@v5
       - if: matrix.python
@@ -29,16 +33,16 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - name: Python version
-        run: python3 --version
+        run: $PY --version
       - name: Install pytest
-        run: python3 -m pip install --user --quiet pytest
+        run: $PY -m pip install --user --quiet pytest
       - name: Unit tests
-        run: python3 -m pytest -q tests
+        run: $PY -m pytest -q tests
       - name: CLI smoke test
         run: |
-          python3 redflag.py --version
-          python3 redflag.py rules >/dev/null
-          python3 redflag.py check --plain 'ls -la'
+          $PY redflag.py --version
+          $PY redflag.py rules >/dev/null
+          $PY redflag.py check --plain 'ls -la'
       - name: zsh plugin syntax
         if: runner.os == 'macOS'
         run: zsh -n claude-redflag.plugin.zsh
