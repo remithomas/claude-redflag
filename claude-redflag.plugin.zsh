@@ -7,7 +7,7 @@
 # This file defines:
 #   claude    wraps the `claude` command: runs Claude Code inside the PTY overlay
 #             that colors risky passages, and enables forced confirmations.
-#   redflag   check | install | uninstall | doctor | rules | regex
+#   redflag   check | install | uninstall | doctor | rules | regex | update
 #
 # Settings (export in ~/.zshrc BEFORE the `source` line):
 #   REDFLAG_PTY=1           0 = no PTY overlay (hooks only)
@@ -17,15 +17,42 @@
 #   REDFLAG_TINT=critical   all = also tint for 🟠 · off = never tint the background
 #   REDFLAG_NOTIFY=critical all · off   (desktop notification + bell)
 #   REDFLAG_PYTHON=…        Python 3.9+ interpreter to use (default: python3)
+#   REDFLAG_UPDATE_CHECK=1  0 = never look for a new version (otherwise: once a day,
+#                           in the background, `git ls-remote` on the repository)
 
 0="${ZERO:-${${0:#$ZSH_ARGZERO}:-${(%):-%N}}}"
 0="${${(M)0:#/*}:-$PWD/$0}"
 typeset -g CLAUDE_REDFLAG_HOME="${0:A:h}"
 : ${REDFLAG_PTY:=1}
+: ${REDFLAG_UPDATE_CHECK:=1}
 
 _redflag_python() {
   local py="${REDFLAG_PYTHON:-${commands[python3]}}"
   [[ -n "$py" ]] && print -r -- "$py"
+}
+
+# Prints a one-line notice if a newer release was seen, and refreshes that
+# information in the background at most once a day. Never pulls anything.
+_redflag_update_notice() {
+  emulate -L zsh
+  [[ "$REDFLAG_UPDATE_CHECK" == 1 ]] || return 0
+  local py="$1" cache="${XDG_CACHE_HOME:-$HOME/.cache}/claude-redflag/latest"
+  local latest="" line local_v=""
+  [[ -r "$cache" ]] && latest="$(<$cache)"
+  while IFS= read -r line; do
+    if [[ "$line" == 'VERSION = "'*'"' ]]; then
+      local_v=${${line#VERSION = \"}%\"}
+      break
+    fi
+  done < "$CLAUDE_REDFLAG_HOME/redflag.py"
+  autoload -Uz is-at-least
+  if [[ "$latest" == <->.<->.<-> && -n "$local_v" ]] && ! is-at-least "$latest" "$local_v"; then
+    print -u2 "claude-redflag $latest is available (installed: $local_v) — run \`redflag update\`"
+  fi
+  local -a fresh=( "$cache"(N.mh-24) )
+  if (( ! $#fresh )); then
+    "$py" "$CLAUDE_REDFLAG_HOME/redflag.py" update --check --quiet &>/dev/null &!
+  fi
 }
 
 claude() {
@@ -51,6 +78,7 @@ claude() {
   fi
 
   local py="$(_redflag_python)"
+  [[ -n "$py" ]] && _redflag_update_notice "$py"
   if [[ "$REDFLAG_PTY" == 1 && -n "$py" && -z "$CLAUDE_REDFLAG_STATE" ]]; then
     CLAUDE_REDFLAG_TTY="$TTY" CLAUDE_REDFLAG_INTERACTIVE=1 \
       "$py" "$CLAUDE_REDFLAG_HOME/redflag.py" pty -- "$real" "$@"
@@ -78,6 +106,7 @@ _redflag() {
     'doctor:check the installation'
     'rules:list active rules'
     'regex:combined pattern (kitty, iTerm2…)'
+    'update:pull the latest version and reinstall the hooks'
   )
   _describe 'subcommand' subcommands
 }
