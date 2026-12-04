@@ -1,0 +1,19 @@
+# claude-redflag custom rules
+# Copy this file to ~/.config/claude-redflag/rules.txt (or point $REDFLAG_RULES at it).
+#
+# Format:  level[@scope] | label | Python regex
+#   level:  critical (🔴, forces a confirmation)  ·  warning (🟠, colored only)
+#   scope:  cmd (default: commands, paths, URLs, screen) · all (also written file content)
+#           · prompt (only the command shown in a confirmation prompt)
+#   {B} = start of a command word, {E} = end of word, (?i:…) = ignore case
+#   off | label   → disables a built-in rule (see `redflag rules`)
+
+# Examples
+critical | my app's production database | (?i:\bmy-?app[-_]prod\w*\b)
+critical | schema migration              | {B}(?:prisma\s+migrate\s+deploy|knex\s+migrate:latest|alembic\s+upgrade){E}
+warning  | Supabase / Vercel secrets     | {B}(?:supabase|vercel)\s+(?:env|secrets){E}
+
+# Too noisy for you? Disable:
+# off | production environment
+# off | package install
+# off | variable: value only known at run time
