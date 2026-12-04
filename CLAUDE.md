@@ -77,10 +77,15 @@ The e2e bench needs `claude` on `PATH`. It creates a throwaway `HOME`/`CLAUDE_CO
 
 ## Releasing
 
-Update notices are driven by git tags, so every release needs a tag that matches `VERSION`:
+Update notices are driven by git tags, so every release needs a tag that matches `VERSION`. Pushing the tag is enough. `.github/workflows/release.yml` checks that the tag equals `v` + `VERSION`, runs the tests, then creates the GitHub release with generated notes:
 
 ```zsh
 # on master, after bumping VERSION = "X.Y.Z" in redflag.py and committing
 git tag vX.Y.Z && git push origin master vX.Y.Z
-gh release create vX.Y.Z --generate-notes
 ```
+
+## CI
+
+`.github/workflows/ci.yml` runs on every push to master and on every pull request:
+- **macOS job:** uses the runner's system `python3`, i.e. the Command Line Tools 3.9 that is the real target. It also runs `zsh -n` on the plugin.
+- **Linux job:** uses the latest Python.

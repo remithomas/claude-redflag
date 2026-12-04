@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The target interpreter: the python3 that ships with the macOS Command Line Tools (3.9).
+          - name: macOS · system python3
+            os: macos-latest
+          - name: Linux · latest Python
+            os: ubuntu-latest
+            python: "3.x"
+    steps:
+      - uses: actions/checkout@v5
+      - if: matrix.python
+        uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Python version
+        run: python3 --version
+      - name: Install pytest
+        run: python3 -m pip install --user --quiet pytest
+      - name: Unit tests
+        run: python3 -m pytest -q tests
+      - name: CLI smoke test
+        run: |
+          python3 redflag.py --version
+          python3 redflag.py rules >/dev/null
+          python3 redflag.py check --plain 'ls -la'
+      - name: zsh plugin syntax
+        if: runner.os == 'macOS'
+        run: zsh -n claude-redflag.plugin.zsh
