@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# macOS
+.DS_Store
+
+# Release archive (the README installs from claude-redflag.zip)
+*.zip
+
+# Personal Claude Code settings
+.claude/settings.local.json
