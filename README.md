@@ -2,6 +2,8 @@
 
 Underlines in red what needs your attention in Claude Code — auto mode included.
 
+[![CI](https://github.com/remithomas/claude-redflag/actions/workflows/ci.yml/badge.svg)](https://github.com/remithomas/claude-redflag/actions/workflows/ci.yml) [![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-☕-FFDD00)](https://buymeacoffee.com/remithomas)
+
 ```
  Bash command
  Clean up and push
@@ -134,7 +136,7 @@ then remove the `source` line from `~/.zshrc`.
 ## Tests
 
 ```zsh
-python3 -m pytest -q tests     # 107 tests: rules, shell lexer, hook, installer, screen model
+python3 -m pytest -q tests     # rules, shell lexer, hook, installer, screen model, updates
 ```
 
 `tests/e2e/` holds the bench used to validate against the real binary: a fake Anthropic API (`mockapi.py`), a mini terminal emulator that marks red cells (`vt.py`) and a driver that types and takes snapshots (`drive.py`). Handy to re-check after a Claude Code update:
@@ -142,3 +144,15 @@ python3 -m pytest -q tests     # 107 tests: rules, shell lexer, hook, installer,
 ```zsh
 bash tests/e2e/run.sh "$(cat tests/fixtures/rap-2725.sh)" --permission-mode default
 ```
+
+## Contributing
+
+Contributions are welcome, through [issues](https://github.com/remithomas/claude-redflag/issues) and [pull requests](https://github.com/remithomas/claude-redflag/pulls).
+
+- **Bug or display glitch:** open an issue. Say which terminal you use, your Claude Code version, the output of `redflag doctor` and, if possible, the command involved.
+- **A rule that is missing, too noisy or wrong:** open an issue with an example command, or a pull request that adds the rule to `BUILTIN_RULES` in `redflag.py`. Add test cases to `test_rules` in `tests/test_redflag.py`, including commands that must *not* trigger it.
+- **Pull requests:** branch from `master` and target `master`. Keep `redflag.py` dependency-free and compatible with Python 3.9. CI must pass: it runs the tests on macOS (system Python 3.9) and Linux.
+
+## Support
+
+If claude-redflag saves you from a bad command, you can [buy me a coffee ☕](https://buymeacoffee.com/remithomas).

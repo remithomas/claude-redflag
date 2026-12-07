@@ -6,6 +6,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 claude-redflag highlights risky commands, paths and secrets in Claude Code: it red-underlines them, and for critical ones it forces a confirmation even in auto mode. It is a zsh plugin (`claude-redflag.plugin.zsh`) plus one Python script (`redflag.py`). The script uses **only the standard library and must stay compatible with Python 3.9+**, because the target interpreter is the one in the macOS Command Line Tools. Do not add dependencies.
 
+## Workflow
+
+Never commit or push directly to `master`. Every change goes through a pull request on `master`:
+1. create a branch from an up-to-date `master` (`git switch master && git pull && git switch -c <type>/<topic>`);
+2. commit there and push the branch;
+3. open the PR with `gh pr create --base master`.
+
+CI must pass before merging. Release tags are the one exception: they are pushed on `master` after the release PR is merged (see Releasing).
+
 ## Commands
 
 ```zsh
