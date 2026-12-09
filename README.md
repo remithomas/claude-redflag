@@ -156,3 +156,7 @@ Contributions are welcome, through [issues](https://github.com/remithomas/claude
 ## Support
 
 If claude-redflag saves you from a bad command, you can [buy me a coffee ☕](https://buymeacoffee.com/remithomas).
+
+## License
+
+[MIT](LICENSE)
