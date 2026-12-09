@@ -330,6 +330,45 @@ def test_substitution_cut_by_wrap():
     assert sorted(row2[s:e] for s, e, _ in m.spans(row2, True)) == ["$R", "-q .nameWithOwner)"]
 
 
+def test_long_substitution_painted_to_the_end():
+    body = "\n".join("line %d of a long pull request body, well past four hundred chars" % i
+                      for i in range(12))
+    cmd = "gh pr create --body \"$(cat <<'EOF'\n" + body + "\nEOF\n)\""
+    toks = [t for t, _ in rf.prompt_tokens(cmd)]
+    assert toks == [cmd[cmd.index("$("):-1]]
+    m = _matcher_for(cmd)
+    last = " │ line 11 of a long pull request body, well past four hundred chars"
+    assert m.row_is_prompt(last)
+    assert [last[s:e] for s, e, _ in m.spans(last, True)] == [last[3:]]
+    huge = "$(cat <<'EOF'\n" + "x" * 30000 + "\nEOF\n)"
+    assert [len(t) for t, _ in rf.prompt_tokens(huge)] == [rf.PROMPT_TEXT_MAX]
+
+
+def test_short_heredoc_line_not_painted_inside_words():
+    cmd = 'git commit -m "fix filter" -m "$(cat <<\'EOF\'\nif x; then\n  y\nfi\nreturn\nEOF\n)"'
+    m = _matcher_for(cmd)
+    first = ' │ git commit -m "fix filter" -m "$(cat <<\'EOF\''
+    assert m.row_is_prompt(first)
+    assert [first[s:e] for s, e, _ in m.spans(first, True)] == ["$(cat <<'EOF'"]
+    row = " │ return"  # a short heredoc line still paints its own row
+    assert m.row_is_prompt(row)
+    assert [row[s:e] for s, e, _ in m.spans(row, True)] == ["return"]
+
+
+def test_short_edge_lines_of_multiline_token_painted():
+    m = _matcher_for('X="$(ls\n  -la /tmp)"')
+    first, last = ' │ X="$(ls', ' │   -la /tmp)"'
+    assert [first[s:e] for s, e, _ in m.spans(first, True)] == ["$(ls"]
+    assert [last[s:e] for s, e, _ in m.spans(last, True)] == ["-la /tmp)"]
+
+
+def test_prompt_tokens_total_size_bounded():
+    cmd = " ".join("$(echo %d %s)" % (i, "y" * 1000) for i in range(50))
+    toks = rf.prompt_tokens(cmd)
+    assert toks[0][0] == "$(echo 0 " + "y" * 1000 + ")"
+    assert 0 < sum(len(t) for t, _ in toks) <= rf.PROMPT_TEXT_MAX
+
+
 def test_backticks_in_quoted_heredoc_not_painted():
     cmd = open(os.path.join(HERE, "fixtures", "rap-2725.sh")).read()
     m = _matcher_for(cmd)

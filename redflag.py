@@ -397,6 +397,9 @@ def expansion_findings(text):
     return out
 
 
+PROMPT_TEXT_MAX = 20000  # chars of the pending command sent to the overlay
+
+
 def prompt_tokens(text, limit=200):
     """Prompt-only findings (lexer + user @prompt rules) as [text, severity]
     pairs, handed to the overlay through the state file."""
@@ -406,12 +409,16 @@ def prompt_tokens(text, limit=200):
         for m in r.rx.finditer(text):
             if m.end() > m.start():
                 found.append(Finding(m.start(), m.end(), r.sev, r.label, m.group(0)))
-    seen, out = set(), []
+    seen, out, size = set(), [], 0
     for f in sorted(found, key=lambda f: -f.sev):
-        t = f.text[:400]
-        if t not in seen:
-            seen.add(t)
-            out.append([t, f.sev])
+        # whole (up to the text sent): a cut token leaves a long heredoc's end unpainted
+        t = f.text[:PROMPT_TEXT_MAX]
+        # many long $(…) in one command: bound the total so the state file stays small
+        if t in seen or size + len(t) > PROMPT_TEXT_MAX:
+            continue
+        seen.add(t)
+        size += len(t)
+        out.append([t, f.sev])
     return out[:limit]
 
 
@@ -685,7 +692,7 @@ def handle_hook(data):
 
     if ev == "PermissionRequest":
         write_state(json.dumps({"sev": {CRIT: "critical", WARN: "warning"}.get(sev, "prompt"),
-                                "text": display[:20000],
+                                "text": display[:PROMPT_TEXT_MAX],
                                 "tokens": prompt_tokens(display)}, ensure_ascii=False))
         seq = ""
         if sev and sev >= _env_level("REDFLAG_NOTIFY", "critical"):
@@ -1159,7 +1166,7 @@ class ScreenMatcher(object):
         self.rules = [r for r in rules if r.sev >= min_sev and r.scope != "prompt"]
         self.cache = {}
         self.prompt = None  # command (normalized whitespace) awaiting confirmation
-        self.tokens = []    # [(text, severity)] to underline in that command only
+        self.tokens = []    # [(text, severity, whole_row)] to underline in that command only
 
     def set_prompt(self, text, tokens=None):
         self.prompt = norm_ws(text) if text and text.strip() else None
@@ -1168,10 +1175,16 @@ class ScreenMatcher(object):
             for t, sev in tokens or []:
                 if sev < self.min_sev:
                     continue
-                for piece in str(t).split("\n"):  # a token spanning lines → one per line
+                lines = str(t).split("\n")  # a token spanning lines → one per line
+                for i, piece in enumerate(lines):
                     piece = piece.strip()
                     if len(piece) >= 2:
-                        self.tokens.append((piece, sev))
+                        # a short inner line of a multi-line token (`fi`, `EOF`)
+                        # would match inside other words: only paint it as a whole
+                        # row. The first and last lines share their row with the
+                        # rest of the command, so they keep literal matching.
+                        inner = 0 < i < len(lines) - 1
+                        self.tokens.append((piece, sev, inner and len(piece) < 8))
         self.cache.clear()
 
     def token_spans(self, text):
@@ -1180,7 +1193,12 @@ class ScreenMatcher(object):
         spans = []
         lead = ROW_LEAD_RX.match(text).end()
         end = len(text.rstrip())
-        for tok, sev in self.tokens:
+        for tok, sev, whole_row in self.tokens:
+            if whole_row:
+                if text[lead:end].strip() == tok:
+                    k = text.index(tok, lead)
+                    spans.append((k, k + len(tok), sev))
+                continue
             k = text.find(tok)
             while k != -1:
                 spans.append((k, k + len(tok), sev))
