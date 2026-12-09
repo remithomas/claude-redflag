@@ -339,7 +339,7 @@ def test_long_substitution_painted_to_the_end():
     m = _matcher_for(cmd)
     last = " │ line 11 of a long pull request body, well past four hundred chars"
     assert m.row_is_prompt(last)
-    assert [last[s:e] for s, e, _ in m.spans(last, True)] == [last[3:]]
+    assert [last[s:e] for s, e, _ in m.spans(last, True)] == [last[rf.ROW_LEAD_RX.match(last).end():]]
     huge = "$(cat <<'EOF'\n" + "x" * 30000 + "\nEOF\n)"
     assert [len(t) for t, _ in rf.prompt_tokens(huge)] == [rf.PROMPT_TEXT_MAX]
 
