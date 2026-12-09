@@ -1205,17 +1205,23 @@ class ScreenMatcher(object):
                 k = text.find(tok, k + 1)
             if len(tok) < 8:  # only long tokens get cut by a wrap
                 continue
-            k = text.find(tok[0], lead)
+            # a prefix of `tok` cut by the row's end: it is >= 4 chars, so it
+            # starts with tok[:4]; earliest start = longest fragment
+            k = text.find(tok[:4], lead)
             while k != -1 and k < end - 3:
                 frag = text[k:end]
                 if len(frag) < len(tok) and tok.startswith(frag):
                     spans.append((k, end, sev))
                     break
-                k = text.find(tok[0], k + 1)
-            for j in range(min(len(tok) - 1, end - lead), 5, -1):
-                if tok.endswith(text[lead:lead + j]):
-                    spans.append((lead, lead + j, sev))
+                k = text.find(tok[:4], k + 1)
+            # a suffix of `tok` continued at the row's start: it is >= 6 chars,
+            # so it holds the row's first 6; earliest position = longest suffix
+            p = tok.find(text[lead:lead + 6], 1) if end - lead >= 6 else -1
+            while p != -1:
+                if len(tok) - p <= end - lead and text.startswith(tok[p:], lead):
+                    spans.append((lead, lead + len(tok) - p, sev))
                     break
+                p = tok.find(text[lead:lead + 6], p + 1)
         return spans
 
     def row_is_prompt(self, text):
