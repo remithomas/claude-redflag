@@ -40,7 +40,7 @@ import sys
 import time
 import unicodedata
 
-VERSION = "0.4.0"
+VERSION = "0.4.1"
 REPO_URL = "https://github.com/remithomas/claude-redflag.git"
 HERE = os.path.dirname(os.path.abspath(__file__))
 CRIT, WARN = 2, 1
